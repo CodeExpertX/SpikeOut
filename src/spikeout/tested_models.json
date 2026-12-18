@@ -1,0 +1,8 @@
+{
+  "about": "Models that passed the SpikeOut benchmark. spikeout models marks them 'tested with SpikeOut'. Add an id only after it passes the benchmark.",
+  "updated": "2026-12-15",
+  "models": {
+    "openrouter": [],
+    "vercel": []
+  }
+}
