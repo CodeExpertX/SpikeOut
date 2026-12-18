@@ -14,7 +14,7 @@
   <img src="https://img.shields.io/badge/Linux-preview-555555" alt="Linux preview">
 </p>
 
-<p align="center"><b>The #1 open-source alternative to OpenAI Skydive. Talk, it clicks.</b></p>
+<p align="center"><b>The open-source, model-agnostic alternative to OpenAI Skydive. Talk, it clicks.</b></p>
 
 <p align="center">
   <img src="assets/spikeout-hook-talk-small.gif" alt="SpikeOut in motion: you say what you want, and the SpikeOut companion flies to the right spot on screen and does it." width="420">
@@ -31,15 +31,7 @@ Version 0.3.0 (17 Dec 2026) ships for Mac, Windows and Linux. Mac: macOS 14 or l
 </p>
 
 <p align="center">
-  <sub>Special thanks to</sub><br>
-  <a href="https://looot.ai/?utm_source=spikeout&utm_medium=readme&utm_campaign=sponsor&utm_content=readme-top">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="assets/sponsors/looot-banner-dark.png">
-      <source media="(prefers-color-scheme: light)" srcset="assets/sponsors/looot-banner-light.png">
-      <img src="assets/sponsors/looot-banner-light.png" width="640" alt="looot: Give your agent a wallet. 4,500+ APIs to spend it on. Start with $2 free.">
-    </picture>
-  </a><br>
-  <a href="https://github.com/loootai/looot">Star looot on GitHub</a>
+  <a href="https://github.com/CodeExpertX/SpikeOut/stargazers"><img src="https://img.shields.io/github/stars/CodeExpertX/SpikeOut?style=social" alt="Star SpikeOut on GitHub"></a>
 </p>
 
 One line in Terminal (checks the SHA-256 before it installs anything, no sudo):
