@@ -27,6 +27,31 @@ file name, and why each did not count); titles can name your files, so edit
 them before sharing that list.
 Esc twice stops everything.
 
+## The window (`spikeout app`)
+
+`spikeout app` opens a native Win32 window: one text box, a button that cycles
+**Dry run → Background → Drive**, and the run's own output underneath.
+Enter (or **Run**) sends the task as one `python -B -m spikeout run --text ...`
+child process, so capture, UI Automation, input and the safety gate are exactly
+the ones the CLI uses. **Stop** ends the run, Esc closes the window, and
+Ctrl+Space brings it back from anywhere. The MSI puts it in the Start menu as
+**SpikeOut app** (`spikeout-app.cmd`, no console window), next to the terminal
+entry **SpikeOut**. It needs no extra package: the embeddable Python the MSI
+ships runs it.
+
+## Start with Windows (`spikeout autostart`)
+
+```
+spikeout autostart status     # what is set (the default action)
+spikeout autostart on         # the brain starts at login, in the background
+spikeout autostart off        # remove it again
+```
+
+It writes one per-user value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
+(`pythonw.exe -B -m spikeout serve`), so no console opens at login, no service
+is installed and no administrator rights are needed. It is optional: a run that
+finds no brain starts one. Other systems are left alone by this command.
+
 Command results and replies go to stdout. The exit status is 0 when the task
 is done, when you stopped it with Esc twice, or when there was no `--text`
 (a connection check); 1 when the brain stopped the task, `--seconds` ran out
