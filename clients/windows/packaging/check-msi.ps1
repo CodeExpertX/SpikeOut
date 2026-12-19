@@ -118,6 +118,8 @@ $WantApp = Join-Path $InstallDir "spikeout-app.cmd"
 if ($AppLink.TargetPath -ne $WantApp) { throw "the app entry points at '$($AppLink.TargetPath)', expected '$WantApp'" }
 Write-Host "Start menu: SpikeOut app -> $($AppLink.TargetPath)"
 
+$PortAudio = Join-Path $InstallDir "brain\python\Lib\site-packages\_sounddevice_data\portaudio-binaries\libportaudio64bit.dll"
+if (-not (Test-Path -LiteralPath $PortAudio)) { throw "the installed brain has no PortAudio DLL at $PortAudio" }
 $Python = Join-Path $InstallDir "brain\python\python.exe"
 & $Python -I -B -c "import spikeout.cli, pywintypes, win32api, win32con, win32job, mcp.os.win32.utilities; print('installed brain imports')"
 if ($LASTEXITCODE -ne 0) { throw "the installed brain does not import" }

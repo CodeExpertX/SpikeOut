@@ -6,6 +6,7 @@ from __future__ import annotations
 import array
 import asyncio
 import os
+import sys
 import wave
 from pathlib import Path
 from typing import AsyncIterator
@@ -95,6 +96,38 @@ async def wav_chunks(
         yield pcm[i : i + step], rate
 
 
+def mic_unavailable(exc: BaseException, system: str | None = None) -> str:
+    """One line a user can act on when the microphone cannot be opened.
+
+    The three cases worth their own words: no microphone at all (a desktop with
+    no input device, common on Windows), a device another program holds
+    exclusively, and Windows' own per-app microphone privacy switch. Everything
+    else keeps the driver's message, which is the only way to name a broken
+    driver.
+    """
+    system = system or sys.platform
+    detail = str(exc).strip()
+    text = detail.lower()
+    if "no default input device" in text or "no input device" in text or "invalid device" in text:
+        if system == "win32":
+            return (
+                "no microphone: Windows has no default input device. Plug one in or pick one in "
+                "Settings > System > Sound, then let desktop apps use it in "
+                "Settings > Privacy & security > Microphone."
+            )
+        return "no microphone: this computer reports no default input device."
+    if "unavailable" in text or "busy" in text or "in use" in text:
+        return f"the microphone is held by another program ({detail}). Close it and try again."
+    if "permission" in text or "access is denied" in text or "eacces" in text:
+        where = (
+            "Settings > Privacy & security > Microphone"
+            if system == "win32"
+            else "System Settings > Privacy & Security > Microphone"
+        )
+        return f"the microphone is not allowed for SpikeOut or this terminal: turn it on in {where}."
+    return f"cannot open the microphone: {detail or type(exc).__name__}"
+
+
 async def mic_chunks(rate: int = 16000, chunk_ms: int = CHUNK_MS) -> AsyncIterator[tuple[bytes, int]]:
     """Live microphone via sounddevice (pip install 'spikeout[voice]')."""
     try:
@@ -108,6 +141,11 @@ async def mic_chunks(rate: int = 16000, chunk_ms: int = CHUNK_MS) -> AsyncIterat
         loop.call_soon_threadsafe(q.put_nowait, bytes(indata))
 
     blocksize = rate * chunk_ms // 1000
-    with sd.RawInputStream(samplerate=rate, channels=1, dtype="int16", blocksize=blocksize, callback=cb):
-        while True:
-            yield await q.get(), rate
+    try:
+        with sd.RawInputStream(samplerate=rate, channels=1, dtype="int16", blocksize=blocksize, callback=cb):
+            while True:
+                yield await q.get(), rate
+    except RuntimeError:
+        raise
+    except Exception as exc:  # PortAudioError, or the driver's own OSError
+        raise RuntimeError(mic_unavailable(exc)) from exc

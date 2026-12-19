@@ -57,6 +57,22 @@ def test_the_child_is_the_cli_the_user_already_has():
     assert argv[0] == "C:/SpikeOut/brain/python/pythonw.exe", "no shell: the path is one argument"
 
 
+def test_push_to_talk_runs_the_same_task_with_the_voice_flag():
+    assert winapp.voice_arguments("dry-run") == ["run", "--voice", "--mode", "dry-run"]
+    assert winapp.voice_arguments("drive")[-2:] == ["--mode", "drive"]
+    argv = winapp.voice_command_line("dry-run", python="C:/x/python.exe")
+    assert argv[:5] == ["C:/x/python.exe", "-B", "-m", "spikeout", "run"]
+    assert "--voice" in argv
+
+
+def test_push_to_talk_obeys_background_and_unknown_modes():
+    with pytest.raises(ValueError, match="needs an app name"):
+        winapp.voice_arguments("background")
+    assert winapp.voice_arguments("background", "notepad")[-2:] == ["--private", "notepad"]
+    with pytest.raises(ValueError, match="unknown mode"):
+        winapp.voice_arguments("yolo")
+
+
 def test_the_transcript_keeps_the_newest_lines_only():
     t = winapp.Transcript()
     t.feed("one\r\ntwo\n\nthree\rfour")

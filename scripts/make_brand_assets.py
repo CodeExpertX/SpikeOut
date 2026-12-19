@@ -15,7 +15,6 @@ ones made here are honest placeholders in SpikeOut's own livery.
 
 from __future__ import annotations
 
-import math
 import struct
 from pathlib import Path
 
@@ -189,8 +188,10 @@ def make_logos():
         if scale != 1.0:
             lock = lock.resize((int(lock.size[0] * scale), int(lock.size[1] * scale)), Image.LANCZOS)
         canvas.alpha_composite(lock, ((1836 - lock.size[0]) // 2, (412 - lock.size[1]) // 2))
-        for p in (ROOT / "assets" / f"spikeout-logo-{name}.png",
-                  ROOT / "docs" / "assets" / f"spikeout-logo-{name}.png"):
+        for p in (
+            ROOT / "assets" / f"spikeout-logo-{name}.png",
+            ROOT / "docs" / "assets" / f"spikeout-logo-{name}.png",
+        ):
             canvas.save(p)
             print("wrote", p.relative_to(ROOT), canvas.size)
 
@@ -225,7 +226,14 @@ def make_hero(dark: bool):
         w = text_width(d, label, f_chip)
         box = [x, y, x + w + 56, y + 52]
         if dark:
-            rounded(d, box, 26, fill=mix((22, 24, 31), (255, 255, 255), 0.07), outline=mix((22, 24, 31), (255, 255, 255), 0.20), width=2)
+            rounded(
+                d,
+                box,
+                26,
+                fill=mix((22, 24, 31), (255, 255, 255), 0.07),
+                outline=mix((22, 24, 31), (255, 255, 255), 0.20),
+                width=2,
+            )
             col = (232, 236, 244)
         else:
             rounded(d, box, 26, fill=(255, 255, 255), outline=mix((246, 242, 236), INK, 0.11), width=2)
@@ -236,14 +244,20 @@ def make_hero(dark: bool):
     # a prompt bar, the one thing you actually touch
     bar = [96, 580, W - 96, 700]
     if dark:
-        rounded(d, bar, 26, fill=mix((20, 22, 28), (255, 255, 255), 0.07), outline=mix((20, 22, 28), (255, 255, 255), 0.18), width=2)
+        rounded(
+            d,
+            bar,
+            26,
+            fill=mix((20, 22, 28), (255, 255, 255), 0.07),
+            outline=mix((20, 22, 28), (255, 255, 255), 0.18),
+            width=2,
+        )
         txt_col, hint_col = (236, 240, 246), (130, 138, 155)
     else:
         rounded(d, bar, 26, fill=(255, 255, 255), outline=mix((247, 244, 239), INK, 0.10), width=2)
         txt_col, hint_col = INK, (128, 134, 146)
     d.text((132, 618), "Ask SpikeOut to do it…", font=font(30, 600), fill=txt_col)
     d.text((W - 400, 622), "Ctrl+Space  to talk", font=font(24, 600), fill=hint_col)
-
 
     out = ROOT / "assets" / f"spikeout-readme-hero-{'dark' if dark else 'light'}.png"
     img.convert("RGB").save(out)
@@ -253,7 +267,14 @@ def make_hero(dark: bool):
 # --- feature cards ---------------------------------------------------------
 def card(d, box, title, body, dark, accent=ORANGE):
     if dark:
-        rounded(d, box, 28, fill=mix((16, 18, 23), (255, 255, 255), 0.06), outline=mix((16, 18, 23), (255, 255, 255), 0.14), width=2)
+        rounded(
+            d,
+            box,
+            28,
+            fill=mix((16, 18, 23), (255, 255, 255), 0.06),
+            outline=mix((16, 18, 23), (255, 255, 255), 0.14),
+            width=2,
+        )
         title_col, body_col = (244, 246, 250), (150, 158, 174)
     else:
         rounded(d, box, 28, fill=(255, 255, 255), outline=mix((252, 250, 247), INK, 0.08), width=2)
@@ -327,12 +348,20 @@ def make_svg():
 
 
 # --- app icon --------------------------------------------------------------
-ICNS_SIZES = [(16, b"icp4"), (32, b"icp5"), (64, b"icp6"), (128, b"ic07"),
-              (256, b"ic08"), (512, b"ic09"), (1024, b"ic10")]
+ICNS_SIZES = [
+    (16, b"icp4"),
+    (32, b"icp5"),
+    (64, b"icp6"),
+    (128, b"ic07"),
+    (256, b"ic08"),
+    (512, b"ic09"),
+    (1024, b"ic10"),
+]
 
 
 def make_icns():
     from io import BytesIO
+
     icon1024 = draw_mark(1024, tile=True)
     chunks = b""
     for size, kind in ICNS_SIZES:
@@ -352,31 +381,43 @@ def make_icns():
 def panel(size, dark, radius=26):
     img = Image.new("RGBA", size, (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    d.rounded_rectangle([0, 0, size[0] - 1, size[1] - 1], radius=radius,
-                        fill=NIGHT_CARD if dark else CARD,
-                        outline=mix(NIGHT_CARD, (255, 255, 255), 0.12) if dark else mix(CARD, INK, 0.08), width=2)
+    d.rounded_rectangle(
+        [0, 0, size[0] - 1, size[1] - 1],
+        radius=radius,
+        fill=NIGHT_CARD if dark else CARD,
+        outline=mix(NIGHT_CARD, (255, 255, 255), 0.12) if dark else mix(CARD, INK, 0.08),
+        width=2,
+    )
     return img, d
 
 
 def pill(d, box, dark, label, f, fill_orange=False):
     if fill_orange:
         rounded(d, box, (box[3] - box[1]) // 2, fill=ORANGE)
-        d.text(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), label, font=f,
-               fill=(255, 255, 255), anchor="mm")
+        d.text(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), label, font=f, fill=(255, 255, 255), anchor="mm")
     else:
-        rounded(d, box, (box[3] - box[1]) // 2,
-                fill=mix(NIGHT_CARD, (255, 255, 255), 0.06) if dark else mix(CARD, INK, 0.03),
-                outline=mix(NIGHT_CARD, (255, 255, 255), 0.15) if dark else mix(CARD, INK, 0.10), width=2)
-        d.text(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), label, font=f,
-               fill=(238, 242, 248) if dark else INK, anchor="mm")
+        rounded(
+            d,
+            box,
+            (box[3] - box[1]) // 2,
+            fill=mix(NIGHT_CARD, (255, 255, 255), 0.06) if dark else mix(CARD, INK, 0.03),
+            outline=mix(NIGHT_CARD, (255, 255, 255), 0.15) if dark else mix(CARD, INK, 0.10),
+            width=2,
+        )
+        d.text(
+            ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2),
+            label,
+            font=f,
+            fill=(238, 242, 248) if dark else INK,
+            anchor="mm",
+        )
 
 
 def make_popover(dark: bool):
     W, H = 720, 762
     img, d = panel((W, H), dark)
     img.alpha_composite(draw_lockup(34, (255, 255, 255) if dark else INK), (32, 28))
-    d.ellipse([W - 74, 30, W - 46, 58],
-              fill=mix(NIGHT_CARD, (255, 255, 255), 0.14) if dark else mix(CARD, INK, 0.10))
+    d.ellipse([W - 74, 30, W - 46, 58], fill=mix(NIGHT_CARD, (255, 255, 255), 0.14) if dark else mix(CARD, INK, 0.10))
 
     # the talk button
     rounded(d, [32, 96, W - 32, 226], 24, fill=ORANGE, outline=None)
@@ -385,14 +426,21 @@ def make_popover(dark: bool):
 
     d.text((32, 256), "Recent", font=font(24, 700), fill=NIGHT_SOFT if dark else INK_SOFT)
     f = font(26, 600)
-    rows = [("Open Notes and write hello", "2m ago"),
-            ("Search for the invoice", "18m ago"),
-            ("Scroll to the pricing table", "1h ago")]
+    rows = [
+        ("Open Notes and write hello", "2m ago"),
+        ("Search for the invoice", "18m ago"),
+        ("Scroll to the pricing table", "1h ago"),
+    ]
     y = 300
     for title, when in rows:
-        rounded(d, [32, y, W - 32, y + 96], 18,
-                fill=mix(NIGHT_CARD, (255, 255, 255), 0.05) if dark else mix(CARD, INK, 0.02),
-                outline=mix(NIGHT_CARD, (255, 255, 255), 0.10) if dark else mix(CARD, INK, 0.07), width=2)
+        rounded(
+            d,
+            [32, y, W - 32, y + 96],
+            18,
+            fill=mix(NIGHT_CARD, (255, 255, 255), 0.05) if dark else mix(CARD, INK, 0.02),
+            outline=mix(NIGHT_CARD, (255, 255, 255), 0.10) if dark else mix(CARD, INK, 0.07),
+            width=2,
+        )
         d.text((56, y + 24), title, font=f, fill=(238, 242, 248) if dark else INK)
         d.text((56, y + 58), when, font=font(21, 600), fill=NIGHT_SOFT if dark else INK_SOFT)
         y += 112
@@ -411,16 +459,16 @@ def make_onboarding():
     img.alpha_composite(draw_lockup(40, INK), (72, 64))
     d = ImageDraw.Draw(img)
     d.text((72, 150), "Welcome to SpikeOut", font=font(56, 800), fill=INK)
-    d.text((72, 226), "Three permissions, one model, nothing else to set up.",
-           font=font(27, 600), fill=INK_SOFT)
+    d.text((72, 226), "Three permissions, one model, nothing else to set up.", font=font(27, 600), fill=INK_SOFT)
 
-    rows = [("Screen & system audio", "So SpikeOut can see what you ask about.", True),
-            ("Accessibility", "So it can click and type for you.", True),
-            ("Microphone", "Only while you hold the talk key.", False)]
+    rows = [
+        ("Screen & system audio", "So SpikeOut can see what you ask about.", True),
+        ("Accessibility", "So it can click and type for you.", True),
+        ("Microphone", "Only while you hold the talk key.", False),
+    ]
     y = 306
     for title, body, granted in rows:
-        rounded(d, [72, y, W - 72, y + 132], 22, fill=(255, 255, 255),
-                outline=mix(CARD, INK, 0.08), width=2)
+        rounded(d, [72, y, W - 72, y + 132], 22, fill=(255, 255, 255), outline=mix(CARD, INK, 0.08), width=2)
         d.text((104, y + 28), title, font=font(30, 800), fill=INK)
         d.text((104, y + 74), body, font=font(24, 600), fill=INK_SOFT)
         if granted:
@@ -453,8 +501,14 @@ def make_confirm():
     d.text((box[0] + 48, box[1] + 132), "Send this email?", font=font(46, 800), fill=INK)
     d.text((box[0] + 48, box[1] + 200), "To: ada@example.com", font=font(26, 600), fill=INK_SOFT)
     d.text((box[0] + 48, box[1] + 240), "Subject: weekly report", font=font(26, 600), fill=INK_SOFT)
-    rounded(d, [box[0] + 48, box[1] + 292, box[2] - 48, box[1] + 436], 18,
-            fill=mix(CARD, INK, 0.025), outline=mix(CARD, INK, 0.07), width=2)
+    rounded(
+        d,
+        [box[0] + 48, box[1] + 292, box[2] - 48, box[1] + 436],
+        18,
+        fill=mix(CARD, INK, 0.025),
+        outline=mix(CARD, INK, 0.07),
+        width=2,
+    )
     for i, line in enumerate(["Hi Ada,", "", "The report is attached. Anything else, tell me."]):
         d.text((box[0] + 76, box[1] + 320 + i * 34), line, font=font(24, 600), fill=INK)
     pill(d, [box[0] + 48, box[3] - 96, box[0] + 260, box[3] - 40], False, "Cancel", font(24, 700))
@@ -468,15 +522,16 @@ def make_states():
     W, H = 2308, 424
     img = Image.new("RGBA", (W, H), NIGHT)
     d = ImageDraw.Draw(img)
-    labels = [("Idle", "Nothing is captured", ORANGE),
-              ("Listening", "You are holding Ctrl+Space", ORANGE),
-              ("Thinking", "Planning the next step", ORANGE),
-              ("Acting", "Clicking where you said", ORANGE)]
+    labels = [
+        ("Idle", "Nothing is captured", ORANGE),
+        ("Listening", "You are holding Ctrl+Space", ORANGE),
+        ("Thinking", "Planning the next step", ORANGE),
+        ("Acting", "Clicking where you said", ORANGE),
+    ]
     w = (W - 96 * 2 - 32 * 3) // 4
     for i, (title, body, accent) in enumerate(labels):
         x = 96 + i * (w + 32)
-        rounded(d, [x, 96, x + w, H - 96], 24, fill=NIGHT_CARD,
-                outline=mix(NIGHT_CARD, (255, 255, 255), 0.11), width=2)
+        rounded(d, [x, 96, x + w, H - 96], 24, fill=NIGHT_CARD, outline=mix(NIGHT_CARD, (255, 255, 255), 0.11), width=2)
         d.ellipse([x + 32, 132, x + 76, 176], fill=accent)
         d.text((x + 32, 204), title, font=font(36, 800), fill=(244, 246, 250))
         d.text((x + 32, 258), body, font=font(23, 600), fill=NIGHT_SOFT)
@@ -499,21 +554,32 @@ def make_gif():
         img = gradient((W, W), (20, 22, 28), (12, 13, 17)).convert("RGBA")
         d = ImageDraw.Draw(img)
         img.alpha_composite(draw_lockup(34, (255, 255, 255)), (36, 36))
-        rounded(d, [36, 470, W - 36, 552], 24, fill=mix((16, 18, 23), (255, 255, 255), 0.08),
-                outline=mix((16, 18, 23), (255, 255, 255), 0.20), width=2)
+        rounded(
+            d,
+            [36, 470, W - 36, 552],
+            24,
+            fill=mix((16, 18, 23), (255, 255, 255), 0.08),
+            outline=mix((16, 18, 23), (255, 255, 255), 0.20),
+            width=2,
+        )
         d.text((64, 496), typed, font=font(24, 600), fill=(238, 242, 248))
         if action == "click":
             rounded(d, [150, 300, 400, 372], 18, fill=ORANGE)
             d.text((275, 336), "Click", font=font(30, 800), fill=(255, 255, 255), anchor="mm")
         if action == "done":
-            rounded(d, [150, 300, 450, 372], 18, fill=(34, 38, 46),
-                    outline=mix((16, 18, 23), (255, 255, 255), 0.12), width=2)
-            d.text((300, 336), "done  \"typed\"", font=font(28, 700), fill=(238, 242, 248), anchor="mm")
+            rounded(
+                d,
+                [150, 300, 450, 372],
+                18,
+                fill=(34, 38, 46),
+                outline=mix((16, 18, 23), (255, 255, 255), 0.12),
+                width=2,
+            )
+            d.text((300, 336), 'done  "typed"', font=font(28, 700), fill=(238, 242, 248), anchor="mm")
         if cursor:
             x, y = cursor
             d.ellipse([x - 40, y - 40, x + 40, y + 40], outline=mix((16, 18, 23), ORANGE, 0.55), width=3)
-            d.ellipse([x - 13, y - 13, x + 13, y + 13], fill=ORANGE,
-                      outline=(255, 255, 255), width=3)
+            d.ellipse([x - 13, y - 13, x + 13, y + 13], fill=ORANGE, outline=(255, 255, 255), width=3)
         frames.append(img.convert("RGB").quantize(colors=64, method=Image.MEDIANCUT))
     out = ROOT / "assets" / "spikeout-hook-talk-small.gif"
     frames[0].save(out, save_all=True, append_images=frames[1:], duration=900, loop=0, optimize=True)
@@ -534,21 +600,36 @@ def main():
     make_logos()
     make_hero(False)
     make_hero(True)
-    make_feature("compare", "How SpikeOut compares",
-                 "Open source, model-agnostic, on the machine you already have.",
-                 [("MIT licensed", ["No seat, no lock-in.", "Fork it, ship it."]),
-                  ("Any model", ["OpenAI, Anthropic, Gemini,", "OpenRouter, or local."]),
-                  ("Three platforms", ["macOS today.", "Windows and Linux in preview."])])
-    make_feature("how-it-works", "Talk, plan, act",
-                 "It starts working while you are still speaking.",
-                 [("1 · Talk", ["Hold Ctrl+Space and say it.", "Live mode keeps listening."]),
-                  ("2 · Plan", ["The big model plans.", "A fast model judges each step."]),
-                  ("3 · Act", ["Dry run first if you like.", "It clicks, types and checks."])])
-    make_feature("modes", "Three ways to run",
-                 "Dry run, Background, Drive: you choose how much it touches.",
-                 [("Dry run", ["Shows where it would act.", "Posts nothing at all."]),
-                  ("Background", ["Works in your apps.", "Your pointer stays put."]),
-                  ("Drive", ["Real clicks and keys.", "Esc twice stops everything."])])
+    make_feature(
+        "compare",
+        "How SpikeOut compares",
+        "Open source, model-agnostic, on the machine you already have.",
+        [
+            ("MIT licensed", ["No seat, no lock-in.", "Fork it, ship it."]),
+            ("Any model", ["OpenAI, Anthropic, Gemini,", "OpenRouter, or local."]),
+            ("Three platforms", ["macOS today.", "Windows and Linux in preview."]),
+        ],
+    )
+    make_feature(
+        "how-it-works",
+        "Talk, plan, act",
+        "It starts working while you are still speaking.",
+        [
+            ("1 · Talk", ["Hold Ctrl+Space and say it.", "Live mode keeps listening."]),
+            ("2 · Plan", ["The big model plans.", "A fast model judges each step."]),
+            ("3 · Act", ["Dry run first if you like.", "It clicks, types and checks."]),
+        ],
+    )
+    make_feature(
+        "modes",
+        "Three ways to run",
+        "Dry run, Background, Drive: you choose how much it touches.",
+        [
+            ("Dry run", ["Shows where it would act.", "Posts nothing at all."]),
+            ("Background", ["Works in your apps.", "Your pointer stays put."]),
+            ("Drive", ["Real clicks and keys.", "Esc twice stops everything."]),
+        ],
+    )
     make_og()
     make_svg()
     make_icns()
