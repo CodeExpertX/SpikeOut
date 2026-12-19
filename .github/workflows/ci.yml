@@ -83,6 +83,40 @@ jobs:
           python -m pip install --disable-pip-version-check -e ".[dev]"
           python -m pytest -p no:cacheprovider
 
+  # The package says >=3.11; the gate's patterns are read by re, and a
+  # possessive repeat with a lookahead inside it was mis-read on 3.11 (see
+  # tests/test_gate_oldest_python.py). The safety tests run on the oldest
+  # supported interpreter too, so that cannot come back. The parity fixture
+  # stays out of this job: it is recorded on the brain's Python (3.13) and its
+  # Unicode tables and case folding are compared exactly.
+  python-311:
+    name: python-3.11
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: python -m pip install --disable-pip-version-check -e ".[dev]"
+      - name: The safety gate on the oldest supported Python
+        run: |
+          python -m pytest -p no:cacheprovider \
+            tests/test_gate_oldest_python.py \
+            tests/test_gate_never_laxer.py \
+            tests/test_gate_self_launch.py \
+            tests/test_windows_policy.py \
+            tests/test_safety_tasks_capture.py \
+            tests/test_gate_bypasses.py \
+            tests/test_gate_round3.py \
+            tests/test_gate_round4.py \
+            tests/test_gate_round5.py \
+            tests/test_gate_typed_line.py \
+            tests/test_gate_floor.py
+
   rust:
     name: rust-${{ matrix.name }}
     runs-on: ${{ matrix.os }}
