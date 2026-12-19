@@ -120,11 +120,17 @@ _INTERP = r"(?:python[0-9.]*|perl[0-9.]*|ruby|node(?:js)?|php[0-9.]*|osascript)\
 _PS = r"(?:pwsh|powershell)(?:\.exe)?\b"
 _STDIN = r"(?:-|/dev/stdin|/dev/fd/0|/proc/self/fd/0)(?=\s|$|[;&|)])"
 _END = r"(?=\s*+(?:[;&|)#\r\n]|[0-9]*+>(?!=)|$))"
+# The switches before the stdin marker are read once, in an atomic group: a
+# possessive repeat whose body holds a lookahead is mis-read by Python 3.11
+# (`| python3 - --user` matched nothing, so a fetched installer piped into an
+# interpreter with extra arguments was allowed there). Atomic groups read the
+# same on 3.11, 3.12 and 3.13; see _win_switches for the same fix and a
+# smaller case.
 _STDIN_INTERP = (
-    rf"{_INTERP}(?:\s++(?:-(?![a-z0-9]*[cemrp])[a-z0-9]++|--(?!eval|print|command)[\w-]++))*+"
+    rf"{_INTERP}(?>(?:\s++(?:-(?![a-z0-9]*[cemrp])[a-z0-9]++|--(?!eval|print|command)[\w-]++)))*"
     rf"(?:(?:\s++--)?\s++{_STDIN}|{_END})"
-    rf"|{_PS}(?:\s++-(?!(?:c|command|commandwithargs|cwa|e|ec|encodedcommand|f|file)\b)\w++"
-    r"(?:\s++(?!-)[^\s;&|()<>]++)?)*+"
+    rf"|{_PS}(?>(?:\s++-(?!(?:c|command|commandwithargs|cwa|e|ec|encodedcommand|f|file)\b)\w++"
+    r"(?:\s++(?!-)[^\s;&|()<>]++)?))*"
     rf"(?:\s++(?:-(?:c|command|f|file)\s++)?{_STDIN}|{_END})"
 )
 # Programs that run the command after them: `| env -i sh`, `| xargs -0 sh -c`,
@@ -262,7 +268,10 @@ _PS_ENCODED = rf"""{_PS_DASH}['"]?e(?:c|n(?:c(?:o(?:d(?:ed?\w*+)?)?)?)?)?['"]?(?
 _PS_RUNS_ENCODED = (
     r"""(?:[a-z]:(?:[^"\r\n\\/:]*+[\\/])*+)?"""
     rf"""(?:powershell|pwsh)(?:\.exe)?['"]?{_ARGS_SEP}++"""
-    rf"(?:(?!{_PS_ENCODED}){_PS_DASH}(?:{_PS_VALUED}|[\w:]++){_ARGS_SEP}++)*+{_PS_ENCODED}"
+    # Atomic, not possessive: Python 3.11 mis-reads a possessive repeat whose
+    # body holds a failing lookahead (see _win_switches), which let an encoded
+    # command through when an invisible mark sat inside "powershell".
+    rf"(?>(?!{_PS_ENCODED}){_PS_DASH}(?:{_PS_VALUED}|[\w:]++){_ARGS_SEP}++)*{_PS_ENCODED}"
 )
 # Turning Microsoft Defender off or excluding paths from it: Set-MpPreference
 # with a -Disable... switch (or its d... alias: -drtm) set to anything but
@@ -586,16 +595,23 @@ def _win_valued(value: str, shell: str) -> str:
 
 
 def _win_switches(value: str, shell: str, encoded: bool) -> str:
-    # Possessive: once read, the switches are never read another way. A run
-    # stops at a switch that is, or whose value ends in, a shell word of this
-    # launch's kind (-pwsh, /cmd, -w:pwsh): that word starts its own match
-    # with the same switches.
+    # Read once, in an atomic group rather than a possessive repeat: once the
+    # switches are read they are never read another way, so a long run of them
+    # cannot backtrack. A run stops at a switch that is, or whose value ends
+    # in, a shell word of this launch's kind (-pwsh, /cmd, -w:pwsh): that word
+    # starts its own match with the same switches.
+    #
+    # Python 3.11 mis-reads a possessive repeat whose body holds a failing
+    # lookahead: `(?:(?:-(?!enc)\w+)\s+)*+` matches "-enc" where the same
+    # pattern with an atomic group matches nothing, so `pwsh -enc ...` was
+    # allowed on the oldest interpreter this package supports. Atomic groups
+    # read the same on 3.11, 3.12 and 3.13.
     other = rf"(?!{_WIN_ENCODED}(?:[\s:]|$))\w+" if encoded else r"\w+"
     return rf"""
-    (?:(?!{_WIN_DASH}{shell}\s){_WIN_DASH}
+    (?>(?!{_WIN_DASH}{shell}\s){_WIN_DASH}
         (?:{_win_valued(value, shell)}
          |{other}(?::{_win_last(shell)}[^\s;&|]*+)?)
-    \s+)*+"""
+    \s+)*"""
 
 
 _WIN_PLAIN_VALUE = r"[^\s;&|]++"
@@ -605,13 +621,18 @@ _WIN_PLAIN_VALUE = r"[^\s;&|]++"
 # naming PowerShell is not read: that word starts its own match. Nor is one
 # that opens with a switch: -ArgumentList '-enc ...' passes it on.
 _WIN_QUOTED_VALUE = (
-    r"""(?:"(?:(?!\b(?:powershell|pwsh)\b)[^"\r\n])*+"|'(?:(?!\b(?:powershell|pwsh)\b)[^'\r\n])*+')"""
+    # Atomic, not possessive, for the same Python 3.11 reason as _win_switches:
+    # a lookahead inside a possessive run is mis-read.
+    r"""(?:"(?>(?!\b(?:powershell|pwsh)\b)[^"\r\n])*"|'(?>(?!\b(?:powershell|pwsh)\b)[^'\r\n])*')"""
     rf"(?:{_WIN_PLAIN_VALUE})?"
 )
 _WIN_PS_VALUE = rf"""(?!["']{_WIN_DASH})(?:{_WIN_QUOTED_VALUE}|{_WIN_PLAIN_VALUE})"""
 # The encoded switch may open a quoted argument line
-# (`Start-Process powershell -ArgumentList '-enc ...'`).
-_WIN_PS_TAIL = rf"""(?:["']?{_WIN_DASH}{_WIN_ENCODED}[\s:]|\s*+{_WIN_COMMAND})"""
+# (`Start-Process powershell -ArgumentList '-enc ...'`), and its value may be
+# the next argument, after a closing quote and a comma (`saps pwsh
+# '-EncodedCommand','SQBFAFgA'`, `-ArgumentList '-enc','X'`), a bracket, or
+# nothing at all.
+_WIN_PS_TAIL = rf"""(?:["']?{_WIN_DASH}{_WIN_ENCODED}(?:["']?[\s:,)]|["']?$)|\s*+{_WIN_COMMAND})"""
 WINDOWS_DENY_LAUNCH = re.compile(
     # cmd and its switches (/c, /d, /s, /e, /e:on, /v:off, /t:0a), and
     # Start-Process's (-Verb RunAs, -ArgumentList '/c del x'), then the
@@ -754,13 +775,15 @@ _BREAKS = "".join(re.escape(ch) for ch in sorted(LINE_BREAKS))
 # as --no-confirm, so prefixes still count. A command typed in pieces is
 # checked again on Return (typed_line); history recall and aliases are not
 # seen here, and the acting lock (safety/acting.py) stops a second live run.
+# `freefall` is the name this tool had before the rename: an install of that
+# name is the same agent, and dropping it would quietly loosen a deny.
 _SPIKEOUT_AGENT = re.compile(
     rf"""(?:\A|(?<=[\s;&|(`'"{_BREAKS}]))
         (?:
             (?:[\w.~:%$-]*[\\/])*(?:python[\d.]*|py)(?:\.exe)?['"]?(?:\s+-[\w.]+)*
-            \s+-m\s+(?:spikeout|spikeout)(?:\.cli)?
+            \s+-m\s+(?:spikeout|freefall)(?:\.cli)?
           | (?:(?:uvx|pipx\s+run|uv\s+(?:tool\s+)?run)\s+)?
-            (?:['"][^'"{_BREAKS}]*[\\/]|(?:[\w.~:%$-]*[\\/])*)(?:spikeout|spikeout)(?:-client)?(?:\.exe)?['"]?
+            (?:['"][^'"{_BREAKS}]*[\\/]|(?:[\w.~:%$-]*[\\/])*)(?:spikeout|freefall)(?:-client)?(?:\.exe)?['"]?
         )
         \s+(?:run|serve|connect|mcp)\b""",
     re.I | re.X,
