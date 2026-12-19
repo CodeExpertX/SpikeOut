@@ -29,15 +29,27 @@ Esc twice stops everything.
 
 ## The window (`spikeout app`)
 
-`spikeout app` opens a native Win32 window: one text box, a button that cycles
-**Dry run → Background → Drive**, and the run's own output underneath.
+`spikeout app` opens a native Win32 window: one text box, **Run** and **Talk**,
+a button that cycles **Dry run → Background → Drive**, and the run's own output
+underneath.
 Enter (or **Run**) sends the task as one `python -B -m spikeout run --text ...`
 child process, so capture, UI Automation, input and the safety gate are exactly
 the ones the CLI uses. **Stop** ends the run, Esc closes the window, and
-Ctrl+Space brings it back from anywhere. The MSI puts it in the Start menu as
+Ctrl+Space brings it back from anywhere and starts listening (Talk). The MSI puts it in the Start menu as
 **SpikeOut app** (`spikeout-app.cmd`, no console window), next to the terminal
 entry **SpikeOut**. It needs no extra package: the embeddable Python the MSI
 ships runs it.
+
+## Voice on Windows
+
+Push to talk works from the MSI: `sounddevice` (and the PortAudio DLLs its
+wheel carries) is in `scripts/brain-lock-windows.txt`, so the brain the
+installer ships can open the microphone with nothing installed at run time.
+**Talk** in the window, or Ctrl+Space, records until the sentence ends (silence
+detection, same as the Mac) and then runs it. If Windows has no default input
+device, SpikeOut says so and names the two Settings pages to fix it, instead of
+failing with a PortAudio traceback. On a machine where the locked wheel cannot
+load, `spikeout doctor` reports the missing microphone.
 
 ## Start with Windows (`spikeout autostart`)
 

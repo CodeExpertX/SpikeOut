@@ -53,8 +53,9 @@ RUNTIME_URL = (
 )
 
 LOCK = ROOT / "scripts" / "brain-lock.txt"  # every wheel the brain installs, by SHA-256
-# The Windows MSI's brain (clients/windows/packaging/build-msi.ps1): base
-# dependencies only, for the python.org embeddable Python's minor version.
+# The Windows MSI's brain (clients/windows/packaging/build-msi.ps1): the base
+# dependencies plus the `voice` extra (sounddevice, whose wheel carries the
+# PortAudio DLLs), for the python.org embeddable Python's minor version.
 WINDOWS_LOCK = ROOT / "scripts" / "brain-lock-windows.txt"
 WINDOWS_PY_MINOR = "3.13"
 INDEX_URL = "https://pypi.org/simple"
@@ -138,7 +139,12 @@ def _norm(name: str) -> str:
 BRAIN_EXTRAS = ("local-stt",)
 # What each shipped extra must import in the staged brain (smoke): a broken
 # speech engine then fails the build instead of the first on-device request.
-EXTRA_IMPORTS = {"local-stt": ("onnxruntime", "onnx_asr", "numpy")}
+EXTRA_IMPORTS = {
+    "local-stt": ("onnxruntime", "onnx_asr", "numpy"),
+    # Windows push to talk: the import loads PortAudio from the wheel's own
+    # _sounddevice_data, so a missing DLL fails the build, not the first task.
+    "voice": ("sounddevice",),
+}
 
 
 _OPS = {
@@ -244,7 +250,9 @@ def check_lock(lock: dict[str, tuple[str, list[str]]], pins: dict[str, str], nam
 # the extras it ships, and the Python minor version it installs into.
 TARGETS = {
     "macos": (LOCK, "aarch64-apple-darwin", "darwin", BRAIN_EXTRAS, PY_MINOR),
-    "windows": (WINDOWS_LOCK, "x86_64-pc-windows-msvc", "win32", (), WINDOWS_PY_MINOR),
+    # voice: push to talk on Windows, from the MSI, with nothing installed at
+    # run time.
+    "windows": (WINDOWS_LOCK, "x86_64-pc-windows-msvc", "win32", ("voice",), WINDOWS_PY_MINOR),
 }
 
 

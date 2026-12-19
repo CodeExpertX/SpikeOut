@@ -2,8 +2,9 @@
 
 A small native Win32 window (no extra packages, works with the embeddable
 Python the MSI ships) with one text box, a Dry run / Background / Drive
-switch, and the run's own output underneath. Enter sends the task, Esc twice
-stops the run, Ctrl+Space brings the window up from anywhere.
+switch, and the run's own output underneath. Enter sends the task, **Talk** (or
+Ctrl+Space from anywhere) listens through the microphone and runs what you
+said, and **Stop** ends a run.
 
 It is a front end, not a second agent: every task is one
 ``python -B -m spikeout run --text ...`` child process, so the capture,
@@ -64,9 +65,26 @@ def task_arguments(task: str, mode: str = "dry-run", private: str | None = None)
     return args
 
 
+def voice_arguments(mode: str = "dry-run", private: str | None = None) -> list[str]:
+    """Push to talk: `run --voice` listens until the sentence ends, then runs it."""
+    if mode not in MODES:
+        raise ValueError(f"unknown mode {mode!r}: use one of {', '.join(MODES)}")
+    args = ["run", "--voice", "--mode", mode]
+    if mode == "background":
+        if not private:
+            raise ValueError("Background mode needs an app name (for example notepad)")
+        args += ["--private", private]
+    return args
+
+
 def command_line(task: str, mode: str, private: str | None = None, python: str | None = None) -> list[str]:
     """The whole child command, ready for subprocess."""
     return [python or sys.executable, "-B", "-m", "spikeout", *task_arguments(task, mode, private)]
+
+
+def voice_command_line(mode: str, private: str | None = None, python: str | None = None) -> list[str]:
+    """The whole child command for one spoken task."""
+    return [python or sys.executable, "-B", "-m", "spikeout", *voice_arguments(mode, private)]
 
 
 @dataclass
@@ -156,7 +174,7 @@ def run_window(port: int = 8765) -> int:
     DEFAULT_GUI_FONT = 17
     SetTimer, KillTimer = user32.SetTimer, user32.KillTimer
 
-    id_out, id_in, id_run, id_mode, id_stop = 1001, 1002, 1003, 1004, 1005
+    id_out, id_in, id_run, id_mode, id_stop, id_talk = 1001, 1002, 1003, 1004, 1005, 1006
     state = {
         "mode": "dry-run",
         "private": None,
@@ -178,17 +196,15 @@ def run_window(port: int = 8765) -> int:
         code = proc.wait()
         post(f"__END__{code}")
 
-    def start(hwnd, task: str) -> None:
-        if state["proc"] is not None and state["proc"].poll() is None:
+    def running() -> bool:
+        return state["proc"] is not None and state["proc"].poll() is None
+
+    def launch(hwnd, argv: list[str], label: str) -> None:
+        if running():
             post("a task is still running: press Stop first")
             return
-        try:
-            argv = command_line(task, state["mode"], state["private"])
-        except ValueError as exc:
-            post(str(exc))
-            return
         state["transcript"].clear()
-        post(f"> {task}   [{state['mode']}]")
+        post(label)
         try:
             proc = subprocess.Popen(
                 argv,
@@ -204,6 +220,23 @@ def run_window(port: int = 8765) -> int:
             return
         state["proc"] = proc
         threading.Thread(target=pump_output, args=(proc,), daemon=True).start()
+
+    def start(hwnd, task: str) -> None:
+        try:
+            argv = command_line(task, state["mode"], state["private"])
+        except ValueError as exc:
+            post(str(exc))
+            return
+        launch(hwnd, argv, f"> {task}   [{state['mode']}]")
+
+    def talk(hwnd) -> None:
+        """Push to talk: the same run, with the task spoken instead of typed."""
+        try:
+            argv = voice_command_line(state["mode"], state["private"])
+        except ValueError as exc:
+            post(str(exc))
+            return
+        launch(hwnd, argv, f"> listening…   [{state['mode']}]   say what you want, it stops on silence")
 
     def stop() -> None:
         proc = state["proc"]
@@ -230,6 +263,8 @@ def run_window(port: int = 8765) -> int:
         if control == id_run:
             task = text_of(hwnds["in"])
             start(hwnd, task)
+        elif control == id_talk:
+            talk(hwnd)
         elif control == id_mode:
             state["mode"] = next_mode(state["mode"])
             if state["mode"] == "background":
@@ -331,7 +366,7 @@ def run_window(port: int = 8765) -> int:
                 None,
                 None,
             )
-            for key in ("in", "out", "mode", "stop"):
+            for key in ("in", "out", "mode", "stop", "talk"):
                 user32.SendMessageW(hwnds[key], 0x0030, ctypes.c_void_p(gdi32.GetStockObject(DEFAULT_GUI_FONT)), 0)
             user32.SendMessageW(hwnds["out"], 0x00C5, 0, 0)  # EM_SETLIMITTEXT
             hwnds["hwnd"] = hwnd
@@ -348,7 +383,7 @@ def run_window(port: int = 8765) -> int:
         if msg == WM_HOTKEY:
             user32.ShowWindow(hwnd, SW_RESTORE)
             user32.SetForegroundWindow(hwnd)
-            user32.SetFocus(hwnds.get("in", hwnd))
+            talk(hwnd)
             return 0
         if msg == WM_CLOSE:
             stop()

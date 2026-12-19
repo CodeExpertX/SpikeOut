@@ -233,6 +233,14 @@ if ($LASTEXITCODE -ne 0) { throw "the bundled brain does not import" }
 # What mcp needs of the pruned pywin32 (Job Objects for stdio child processes).
 & $Python -I -B -c "import pywintypes, win32api, win32con, win32job, mcp.os.win32.utilities; print('pywin32 ok')"
 if ($LASTEXITCODE -ne 0) { throw "pywin32 as pruned does not import" }
+# Push to talk: sounddevice finds PortAudio in its own wheel data. Importing it
+# does not open a device, so this passes on a runner with no microphone.
+$PortAudio = Join-Path $SitePackages "_sounddevice_data\portaudio-binaries\libportaudio64bit.dll"
+if (-not (Test-Path -LiteralPath $PortAudio)) {
+  throw "sounddevice shipped without PortAudio ($PortAudio): the wheel layout changed"
+}
+& $Python -I -B -c "import sounddevice; print('sounddevice', sounddevice.__version__)"
+if ($LASTEXITCODE -ne 0) { throw "sounddevice does not import in the bundled brain" }
 # The launchers: spikeout.cmd (the Start menu entry) starts the brain through
 # spikeout-brain.cmd and asks for tasks; bin\spikeout-brain.cmd runs that one
 # from PATH, which holds only bin\ (public #1105). cmd.exe runs them, so no
