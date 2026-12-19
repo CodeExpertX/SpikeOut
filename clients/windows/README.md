@@ -51,6 +51,29 @@ device, SpikeOut says so and names the two Settings pages to fix it, instead of
 failing with a PortAudio traceback. On a machine where the locked wheel cannot
 load, `spikeout doctor` reports the missing microphone.
 
+## Signing the MSI
+
+`.github/workflows/release.yml` signs `SpikeOut-windows-x64.msi` with
+Authenticode when the `release` environment holds two secrets, and proves it
+with `signtool verify /pa` (the check SmartScreen and the installer make) before
+the MSI is installed for its own check:
+
+| Secret | What it is |
+|---|---|
+| `WINDOWS_CERT_P12` | the code-signing certificate, base64 of the `.pfx` (a secret cannot hold binary) |
+| `WINDOWS_CERT_PASSWORD` | the `.pfx` password |
+
+Both or neither: a half-configured environment fails the job rather than
+shipping an unsigned installer quietly. The signature is timestamped (RFC 3161,
+DigiCert), so it stays valid after the certificate expires, and the `.pfx` is
+written to the runner's temp folder, used and removed in a `finally` block.
+
+Signing the installer does not sign what is inside it: the client
+(`spikeout-windows.exe`) and some dependency wheels stay unsigned until they
+get their own certificate, and Smart App Control judges those by reputation.
+Run `pwsh clients/windows/packaging/sign-msi.ps1 -Msi <file> -PfxPath <file>
+-Password <pass>` to sign a build by hand.
+
 ## Start with Windows (`spikeout autostart`)
 
 ```

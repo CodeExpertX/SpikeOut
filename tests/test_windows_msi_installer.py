@@ -25,6 +25,7 @@ WXS_TEXT = (PKG / "SpikeOut.wxs").read_text(encoding="utf-8")
 SCRIPT = (PKG / "build-msi.ps1").read_text(encoding="utf-8")
 START = (PKG / "spikeout.cmd").read_text(encoding="utf-8")
 CHECK = (PKG / "check-msi.ps1").read_text(encoding="utf-8")
+SIGN = (PKG / "sign-msi.ps1").read_text(encoding="utf-8")
 WORKFLOWS = {
     name: (ROOT / ".github/workflows" / name).read_text(encoding="utf-8") for name in ("ci.yml", "release.yml")
 }
@@ -49,9 +50,12 @@ def test_a_start_menu_entry_runs_the_launcher():
     menu = [d for d in pkg.findall(f"{W}StandardDirectory") if d.get("Id") == "ProgramMenuFolder"]
     assert len(menu) == 1
     (comp,) = menu[0].findall(f"{W}Component")
-    (link,) = comp.findall(f"{W}Shortcut")
-    assert link.get("Name") == "SpikeOut" and link.get("Target") == "[INSTALLFOLDER]spikeout.cmd"
-    assert link.get("WorkingDirectory") == "INSTALLFOLDER"
+    links = {link.get("Name"): link for link in comp.findall(f"{W}Shortcut")}
+    # The terminal launcher and the window: two entries, no second program.
+    assert set(links) == {"SpikeOut", "SpikeOut app"}
+    assert links["SpikeOut"].get("Target") == "[INSTALLFOLDER]spikeout.cmd"
+    assert links["SpikeOut app"].get("Target") == "[INSTALLFOLDER]spikeout-app.cmd"
+    assert all(link.get("WorkingDirectory") == "INSTALLFOLDER" for link in links.values())
     key = comp.find(f"{W}RegistryValue")
     assert key.get("KeyPath") == "yes" and key.get("Root") == "HKCU"  # ICE43
     feature = pkg.find(f"{W}Feature")
@@ -158,7 +162,10 @@ def test_no_new_program_ships_for_the_start_menu():
     # The only program the build copies in is the client; cmd.exe runs the launchers.
     copied = re.findall(r"Copy-Item -LiteralPath \(Join-Path [^)]*\"([^\"]+\.exe)\"\)", SCRIPT)
     assert copied == ["clients\\target\\release\\spikeout-windows.exe"]
-    assert 'foreach ($Launcher in @("spikeout.cmd", "spikeout-brain.cmd", "bin\\spikeout-brain.cmd"))' in SCRIPT
+    assert (
+        'foreach ($Launcher in @("spikeout.cmd", "spikeout-app.cmd", "spikeout-brain.cmd", "bin\\spikeout-brain.cmd"))'
+        in SCRIPT
+    )
     assert '($Text -replace "`r?`n", "`r`n")' in SCRIPT, "launchers are written with CRLF"
 
 
@@ -361,3 +368,37 @@ def test_the_lock_tool_reads_and_writes_utf8():
     assert len(calls) >= 8
     for call in calls:
         assert 'encoding="utf-8"' in call, call
+
+
+# --- Authenticode ------------------------------------------------------------
+def test_the_release_signs_and_verifies_the_msi_when_a_certificate_is_set():
+    workflow = WORKFLOWS["release.yml"]
+    # The certificate lives in an environment, never in the repo.
+    assert "WINDOWS_CERT_P12: ${{ secrets.WINDOWS_CERT_P12 }}" in workflow
+    assert "WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}" in workflow
+    assert "sign-msi.ps1" in workflow
+    # Half an environment would ship an unsigned installer quietly.
+    assert "must both be set or both be empty" in workflow
+    assert "environment: release" in workflow.split("msi:", 1)[1]
+
+
+def test_signing_proves_the_signature_the_way_windows_checks_it():
+    assert "verify /pa" in SIGN, "signtool verify without /pa is not what SmartScreen checks"
+    assert "/tr" in SIGN and "/td sha256" in SIGN, "an untimestamped signature dies with the certificate"
+    assert "Get-AuthenticodeSignature" in SIGN
+    assert "throw" in SIGN, "a failed signature must fail the build"
+
+
+def test_the_certificate_does_not_outlive_the_step():
+    assert "finally" in SIGN
+    assert "Remove-Item -LiteralPath $TempPfx" in SIGN
+    # Written to the runner's temp folder, only when given as base64.
+    assert "[IO.Path]::GetTempPath()" in SIGN
+
+
+def test_signing_happens_before_the_install_check():
+    workflow = WORKFLOWS["release.yml"]
+    sign_at = workflow.index("sign-msi.ps1")
+    check_at = workflow.index("check-msi.ps1", workflow.index("  msi:"))
+    assert sign_at < check_at, "a signed file must be the one installed for the check"
+    assert "SpikeOut-windows-x64.msi" in workflow[sign_at - 400 : sign_at + 200]
