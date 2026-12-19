@@ -36,6 +36,7 @@ if (-not $Version) {
 $Logs = Split-Path -Parent $Msi
 $InstallDir = Join-Path $env:ProgramFiles "SpikeOut"
 $Shortcut = Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs\SpikeOut.lnk"
+$AppShortcut = Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs\SpikeOut app.lnk"
 $UninstallKeys = @(
   "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*",
   "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*"
@@ -111,6 +112,12 @@ $Want = Join-Path $InstallDir "spikeout.cmd"
 if ($Link.TargetPath -ne $Want) { throw "the Start menu entry points at '$($Link.TargetPath)', expected '$Want'" }
 Write-Host "Start menu: SpikeOut -> $($Link.TargetPath)"
 
+if (-not (Test-Path -LiteralPath $AppShortcut)) { throw "no Start menu entry at $AppShortcut" }
+$AppLink = (New-Object -ComObject WScript.Shell).CreateShortcut($AppShortcut)
+$WantApp = Join-Path $InstallDir "spikeout-app.cmd"
+if ($AppLink.TargetPath -ne $WantApp) { throw "the app entry points at '$($AppLink.TargetPath)', expected '$WantApp'" }
+Write-Host "Start menu: SpikeOut app -> $($AppLink.TargetPath)"
+
 $Python = Join-Path $InstallDir "brain\python\python.exe"
 & $Python -I -B -c "import spikeout.cli, pywintypes, win32api, win32con, win32job, mcp.os.win32.utilities; print('installed brain imports')"
 if ($LASTEXITCODE -ne 0) { throw "the installed brain does not import" }
@@ -119,6 +126,7 @@ Write-Host "uninstall"
 Invoke-Msiexec @("/x", "`"$Msi`"", "/qn", "/norestart", "/l*v", "`"$(Join-Path $Logs 'uninstall.log')`"")
 if (Get-AppsEntry) { throw "Apps and features still lists SpikeOut after uninstall" }
 if (Test-Path -LiteralPath $Shortcut) { throw "the Start menu entry is still there after uninstall" }
+if (Test-Path -LiteralPath $AppShortcut) { throw "the app Start menu entry is still there after uninstall" }
 if (Test-Path -LiteralPath $InstallDir) { throw "$InstallDir is still there after uninstall" }
 if ((Get-MachinePathEntries) -contains $BinDir) { throw "machine PATH still has $BinDir after uninstall" }
 Write-Host "install check: PASS"

@@ -1593,6 +1593,16 @@ def build_parser() -> argparse.ArgumentParser:
     nr.add_argument("app")
     nsub.add_parser("clear", help="forget all notes for all apps")
     notes.set_defaults(func=cmd_notes)
+    auto = sub.add_parser(
+        "autostart",
+        help="start the brain with Windows: on, off, or status (Windows only; other systems are left alone)",
+    )
+    auto.add_argument("action", nargs="?", choices=["on", "off", "status"], default="status")
+    auto.add_argument("--port", type=int, default=8765, help="the port the brain listens on at login")
+    auto.set_defaults(func=cmd_autostart)
+    app = sub.add_parser("app", help="open the SpikeOut window (Windows; it needs Windows)")
+    app.add_argument("--port", type=int, default=8765, help="the brain's port when a run starts one")
+    app.set_defaults(func=cmd_app)
     return p
 
 
@@ -1921,6 +1931,18 @@ def cmd_speech_model(args):
         return 1
     print("ready", flush=True)
     return 0
+
+
+def cmd_app(args):
+    from . import winapp
+
+    return winapp.main(["--port", str(args.port)])
+
+
+def cmd_autostart(args):
+    from . import autostart
+
+    return autostart.run(args.action, port=args.port)
 
 
 def cmd_mcp(args):

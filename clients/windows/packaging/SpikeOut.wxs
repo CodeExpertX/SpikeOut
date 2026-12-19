@@ -53,6 +53,12 @@
                   Description="Start the SpikeOut brain and give it tasks"
                   Target="[INSTALLFOLDER]spikeout.cmd"
                   WorkingDirectory="INSTALLFOLDER" />
+        <!-- The window: one box, the three modes, the run's own output. -->
+        <Shortcut Id="SpikeOutAppStart"
+                  Name="SpikeOut app"
+                  Description="Open the SpikeOut window"
+                  Target="[INSTALLFOLDER]spikeout-app.cmd"
+                  WorkingDirectory="INSTALLFOLDER" />
         <RegistryValue Root="HKCU" Key="Software\SpikeOut" Name="StartMenuEntry" Type="integer" Value="1" KeyPath="yes" />
       </Component>
     </StandardDirectory>
