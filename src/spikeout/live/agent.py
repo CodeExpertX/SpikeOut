@@ -27,7 +27,7 @@ from PIL import Image, ImageChops
 
 from .. import draw
 from ..audio.utterance import is_stop
-from ..commands import POINTER, VERB_ALIASES, Command, Rejected, parse_line
+from ..commands import POINTER, VERB_ALIASES, Command, Rejected, element_name, element_role, parse_line
 from ..decide.base import Question
 from ..types import Frame, ToolSpec
 from .base import PER_MINUTE, LiveBackend, LiveEvent, Usage
@@ -45,6 +45,8 @@ Tools:
   To fill a field: click @"the field", then type "text", then press enter if it should submit.
 - find(target): check whether an element exists and where; returns a ref like t1.
 - check(question): yes/no question about the current screen, answered by a fast verifier. Use it to confirm an outcome instead of guessing.
+- waitfor(question, timeout_s): wait until a yes/no question about the screen is yes, looking again about twice a second, instead of clicking again and again while something loads. Returns answer yes or no and how many times it looked.
+- read(\"target\"): the text of one visible element, e.g. read(\"the email field\") or read(\"the total\"), as its role, name and value. Use it to say what is actually on screen instead of guessing from the picture.
 - say(text): show a short message on screen (for things the user must read).
 - draw(lines): draw on the user's screen to show where, never acting, one line per item:
     circle @"target" 30    step 1 @"target" "Type here"    label @"target" "This one"    arrow 40 40 @"target"
@@ -55,6 +57,12 @@ Tools:
 If a tool fails, fix it or tell the user in a few words. If the user corrects you, follow the correction. Spelled letters ("J E V") mean that exact word."""
 
 ACT_LINE_LIMIT = 12
+# waitfor looks at the screen about twice a second: often enough to catch a
+# list or a page arriving, few enough that the verifier's model is not asked
+# in a hot loop. A model that asks to wait longer than WAITFOR_MAX_S gets
+# WAITFOR_MAX_S, so one call cannot hold the agent for minutes.
+WAITFOR_INTERVAL_S = 0.5
+WAITFOR_MAX_S = 60.0
 OUT_RATE = 24_000  # the agent's voice, PCM16 mono, to the client
 # Agent voice counts as still playing this long after its estimated end:
 # the client starts playing a little after the audio arrives here.
@@ -88,6 +96,26 @@ TOOLS = [
         "check",
         "Ask a fast verifier a yes/no question about the current screen, e.g. 'Does the result list show Jev?'.",
         {"type": "object", "properties": {"question": {"type": "string"}}, "required": ["question"]},
+    ),
+    ToolSpec(
+        "waitfor",
+        "Wait until a yes/no question about the screen is yes, e.g. 'Is the results list showing?'. Looks about twice a second until timeout_s.",
+        {
+            "type": "object",
+            "properties": {
+                "question": {"type": "string", "description": "A yes/no question about the screen."},
+                "timeout_s": {
+                    "type": "number",
+                    "description": "How long to wait, in seconds (default 10, at most 60).",
+                },
+            },
+            "required": ["question"],
+        },
+    ),
+    ToolSpec(
+        "read",
+        'Read one visible element: its role, name and value (e.g. "the email field", "the total").',
+        {"type": "object", "properties": {"target": {"type": "string"}}, "required": ["target"]},
     ),
     ToolSpec(
         "say",
@@ -248,6 +276,17 @@ def act_failed(status: str) -> bool:
         kind = outcome.split()[1].rstrip(",") if len(outcome.split()) > 1 else ""
         return kind not in {"done", "pressed"}
     return outcome.startswith(_ACT_FAIL)
+
+
+def element_at(table, x: float, y: float) -> dict | None:
+    """The smallest element of an element table that covers the point: the
+    field inside the window, not the window. None without a table or a hit."""
+    if table is None:
+        return None
+    hits = [
+        el for el in table.elements.values() if el["x"] <= x < el["x"] + el["w"] and el["y"] <= y < el["y"] + el["h"]
+    ]
+    return min(hits, key=lambda el: el["w"] * el["h"]) if hits else None
 
 
 class LiveAgent:
@@ -564,6 +603,8 @@ class LiveAgent:
             "act": self.tool_act,
             "find": self.tool_find,
             "check": self.tool_check,
+            "waitfor": self.tool_waitfor,
+            "read": self.tool_read,
             "say": self.tool_say,
             "task": self.tool_task,
             "draw": self.tool_draw,
@@ -757,6 +798,89 @@ class LiveAgent:
         if p is None:
             return {"ok": False, "error": "no answer"}
         return {"ok": True, "answer": "yes" if p >= 0.5 else "no", "probability": round(p, 2)}
+
+    async def _screen_probability(self, question: str, name: str) -> tuple[float | None, int | None]:
+        """One yes/no question about the newest frame: (probability, frame seq).
+        (None, None) when there is no frame to look at."""
+        frame = self.s.ring.newest()
+        if frame is None:
+            return None, None
+        q = Question(name=name, kind="predicate", instructions=question)
+        async with asyncio.timeout(8):
+            answers = await self.decider.decide([q], images=[frame])
+        self.metrics.decisions += 1
+        return (answers[0].probability if answers else None), frame.seq
+
+    async def tool_waitfor(self, question: str = "", timeout_s: float = 10) -> dict:
+        """Wait until a yes/no screen condition is yes, or the wait runs out.
+
+        A model that clicks while a page loads sees the old page and clicks
+        again; asking it to wait is cheaper and safer than a retry loop. The
+        look is repeated, so a load that finishes mid-wait is caught.
+        """
+        question = (question or "").strip()
+        if not question:
+            return {"ok": False, "error": 'waitfor needs a question, e.g. "Is the results list showing?"'}
+        if self.decider is None:
+            return {"ok": False, "error": "waitfor needs the screen verifier"}
+        try:
+            timeout = float(timeout_s)
+        except (TypeError, ValueError):
+            return {"ok": False, "error": f"timeout_s must be a number of seconds, not {timeout_s!r}"}
+        if not timeout > 0:
+            return {"ok": False, "error": "timeout_s must be more than 0 seconds"}
+        timeout = min(timeout, WAITFOR_MAX_S)
+        deadline = time.monotonic() + timeout
+        checks, probability = 0, None
+        while True:
+            probability, seq = await self._screen_probability(question, "waitfor")
+            checks += 1
+            if seq is None:
+                return {"ok": False, "checks": checks, "error": "no screen frame"}
+            if probability is not None and probability >= 0.5:
+                return {"ok": True, "answer": "yes", "checks": checks, "probability": round(probability, 2)}
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            await asyncio.sleep(min(WAITFOR_INTERVAL_S, remaining))
+        return {
+            "ok": False,
+            "answer": "no",
+            "checks": checks,
+            "probability": None if probability is None else round(probability, 2),
+            "error": f"waited {timeout:g}s and it is still not yes: {question}",
+        }
+
+    async def tool_read(self, target: str = "") -> dict:
+        """Read one element the way the screen shows it: role, name and value.
+
+        `check` answers yes/no; this answers "what does it say", which the
+        agent needs to repeat a number, a name or an error message instead of
+        guessing it from the picture.
+        """
+        target = (target or "").strip()
+        if not target:
+            return {"ok": False, "error": 'read needs an element to read, e.g. "the email field"'}
+        if self.resolver is None:
+            return {"ok": False, "error": "read needs the app client (it sends the element table)"}
+        found = await self.resolver.find(target)
+        if found is None:
+            return {"ok": True, "found": False, "target": target}
+        store = getattr(self.resolver, "elements", None)
+        el = element_at(store.latest if store is not None else None, found.x, found.y)
+        if el is None:
+            # The locator knows where it is and what it matched, even when the
+            # accessibility table has no element there (a picture, a canvas).
+            return {"ok": True, "found": True, "role": found.role, "label": found.label, "via": found.via}
+        value = el.get("value")
+        return {
+            "ok": True,
+            "found": True,
+            "role": element_role(el),
+            "label": element_name(el),
+            "value": value[:500] if isinstance(value, str) else None,
+            "enabled": el.get("enabled", True),
+        }
 
     async def tool_say(self, text: str = "") -> dict:
         await self.s.emit("say", text=text[:300])
