@@ -402,3 +402,13 @@ def test_signing_happens_before_the_install_check():
     check_at = workflow.index("check-msi.ps1", workflow.index("  msi:"))
     assert sign_at < check_at, "a signed file must be the one installed for the check"
     assert "SpikeOut-windows-x64.msi" in workflow[sign_at - 400 : sign_at + 200]
+
+
+def test_ci_hands_out_the_msi_it_built():
+    """A Windows user should be able to install what main builds today, not
+    only what a tag released: the msi job uploads the MSI as an artifact."""
+    job = WORKFLOWS["ci.yml"].split("  msi:", 1)[1]
+    assert "upload-artifact" in job
+    assert "spikeout-windows-msi" in job
+    assert "path: clients/windows/packaging/out/SpikeOut-*-x64.msi" in job
+    assert "if-no-files-found: error" in job
