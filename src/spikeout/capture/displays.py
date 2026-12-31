@@ -1,4 +1,12 @@
-"""Display enumeration and cursor position: Quartz on macOS, Win32 on Windows."""
+"""Display enumeration and cursor position: Quartz on macOS, Win32 on Windows,
+mss's monitors on Linux.
+
+Only macOS can also say where the pointer is: mss reads the monitors but not
+the pointer, and X11/Wayland offer no portable query without a dependency the
+brain does not ship. So on Linux ``cursor_position`` raises
+``CursorUnavailable`` and ``pick_display(0)`` (the display under the cursor)
+means the main display.
+"""
 
 from __future__ import annotations
 
@@ -41,6 +49,47 @@ def _list_displays_quartz() -> list[DisplayGeometry]:
     return out
 
 
+class CursorUnavailable(RuntimeError):
+    """The pointer position cannot be read on this platform."""
+
+
+def _list_displays_mss() -> list[DisplayGeometry]:
+    """The X11/Wayland monitors mss reports, as the mss backend grabs them.
+
+    mss gives pixels and no separate point size, so scale is 1 (its rectangles
+    are already physical pixels). Its monitor 0 is the union of the others, so
+    it is skipped; the monitor that holds the origin is the main one, which is
+    what pick_display(0) falls back to.
+    """
+    import mss
+
+    with mss.MSS() as sct:
+        rects = [m for m in sct.monitors[1:] if m["width"] > 0 and m["height"] > 0]
+    displays = [
+        DisplayGeometry(
+            display_id=0,
+            x=float(rect["left"]),
+            y=float(rect["top"]),
+            width_pt=float(rect["width"]),
+            height_pt=float(rect["height"]),
+            scale=1.0,
+            is_main=False,
+        )
+        for rect in rects
+    ]
+    main = next(
+        (d for d in displays if d.x <= 0 < d.x + d.width_pt and d.y <= 0 < d.y + d.height_pt),
+        displays[0] if displays else None,
+    )
+    if main is not None:
+        main.is_main = True
+        displays.sort(key=lambda d: (not d.is_main, d.x, d.y))
+        # mss has no display ids; number them as --display counts them.
+        for i, d in enumerate(displays):
+            d.display_id = i
+    return displays
+
+
 def _cursor_position_quartz() -> tuple[float, float]:
     Q = _quartz()
     p = Q.CGEventGetLocation(Q.CGEventCreate(None))
@@ -52,7 +101,9 @@ def list_displays() -> list[DisplayGeometry]:
         from .displays_win import list_displays as _win_list
 
         return _win_list()
-    return _list_displays_quartz()
+    if sys.platform == "darwin":
+        return _list_displays_quartz()
+    return _list_displays_mss()
 
 
 def cursor_position() -> tuple[float, float]:
@@ -60,7 +111,12 @@ def cursor_position() -> tuple[float, float]:
         from .displays_win import cursor_position as _win_cursor
 
         return _win_cursor()
-    return _cursor_position_quartz()
+    if sys.platform == "darwin":
+        return _cursor_position_quartz()
+    raise CursorUnavailable(
+        "no pointer position on Linux (the screen is read through mss, which "
+        "reports monitors only): pass --display N, or 1 for the main display"
+    )
 
 
 def display_at(x: float, y: float, displays: list[DisplayGeometry] | None = None) -> DisplayGeometry | None:
@@ -77,5 +133,9 @@ def pick_display(index: int = 0) -> DisplayGeometry:
         raise RuntimeError("no active display: the screen is asleep or locked, wake it and retry")
     if index > 0:
         return displays[min(index, len(displays)) - 1]
-    x, y = cursor_position()
+    try:
+        x, y = cursor_position()
+    except CursorUnavailable:
+        # Without a pointer, "under the cursor" is the main display.
+        return displays[0]
     return display_at(x, y, displays) or displays[0]
