@@ -87,7 +87,7 @@ make doctor                                                  # source checkout o
 
 The app writes `readiness.json` when it opens and on every request (permissions, whether the model key is saved, the talk shortcut; never a key or your text). In `make doctor`, the section **SpikeOut.app's own permissions** is the one that counts; the permissions at the top belong to the terminal and matter only for `spikeout run` there. If a request does nothing, the answer card names the missing permission and where to turn it on.
 
-**Linux x86_64 preview.** The one-line installer puts the AppImage in `~/.local/bin/spikeout`. Running it without arguments checks the connection and exits. For a downloaded AppImage, run `chmod +x SpikeOut-linux-x86_64.AppImage` and replace `spikeout` below with `./SpikeOut-linux-x86_64.AppImage`.
+**Linux x86_64 preview.** The one-line installer puts the AppImage in `~/.local/bin/spikeout`. The Python CLI (`spikeout run`, `spikeout doctor`) reads displays and frames through `mss`, which needs an X server (X11, or XWayland); the AppImage's own client captures Wayland through PipeWire, and it does not report a pointer position, so `--display N` picks the screen rather than the one under the cursor. Running it without arguments checks the connection and exits. For a downloaded AppImage, run `chmod +x SpikeOut-linux-x86_64.AppImage` and replace `spikeout` below with `./SpikeOut-linux-x86_64.AppImage`.
 
 To try the offline demo with a simulated screen, use two terminals. Start with no other SpikeOut brain running.
 

@@ -775,17 +775,22 @@ def cmd_doctor(args) -> int:
             lead = line[: len(line) - len(line.lstrip())]
             print_report(line.lstrip(), first=lead, rest=lead + "    ")
     try:
-        from .capture.displays import cursor_position, list_displays
+        from .capture.displays import CursorUnavailable, cursor_position, list_displays
 
         print("\nDisplays:")
-        unit = "px" if sys.platform == "win32" else "pt"
+        # Quartz measures in points; Win32 and mss report physical pixels.
+        unit = "pt" if sys.platform == "darwin" else "px"
         for d in list_displays():
             main = " main" if d.is_main else ""
             print(
                 f"  id {d.display_id}{main}: origin ({d.x:.0f},{d.y:.0f}) {d.width_pt:.0f}x{d.height_pt:.0f} {unit} @{d.scale:g}x"
             )
-        cx, cy = cursor_position()
-        print(f"  cursor at ({cx:.0f},{cy:.0f})")
+        try:
+            cx, cy = cursor_position()
+        except CursorUnavailable as exc:
+            print(f"  cursor: {exc}")
+        else:
+            print(f"  cursor at ({cx:.0f},{cy:.0f})")
     except Exception as exc:
         print(f"\nDisplays: error {exc}")
     print()

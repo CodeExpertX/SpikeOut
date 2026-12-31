@@ -18,6 +18,9 @@ from ..types import DisplayGeometry
 from .gate import downscale, fit_size
 
 
+_PLATFORM_NAME = {"win32": "Windows", "linux": "Linux"}
+
+
 class CaptureError(RuntimeError):
     pass
 
@@ -140,11 +143,17 @@ class MSSBackend:
 
 def make_backend(prefer: str = "auto", exclude_bundle_ids: list[str] | None = None):
     errors = []
-    if sys.platform == "win32":
+    macos = sys.platform == "darwin"
+    if not macos:
+        # ScreenCaptureKit is macOS 14+ only, and excluding an app needs the
+        # filter SCK builds. Windows and Linux grab the whole display.
         if exclude_bundle_ids:
-            raise CaptureError("--exclude-app requires macOS. Windows captures the entire selected display.")
+            raise CaptureError(
+                f"--exclude-app requires macOS. {_PLATFORM_NAME.get(sys.platform, sys.platform)}"
+                " captures the entire selected display."
+            )
         if prefer in ("sck", "screencapturekit"):
-            raise CaptureError("sck is macOS-only; use --capture-backend mss on Windows")
+            raise CaptureError("sck is macOS-only; use --capture-backend mss on Windows and Linux")
         if prefer == "auto":
             prefer = "mss"
     if prefer in ("auto", "sck", "screencapturekit"):
