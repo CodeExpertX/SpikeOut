@@ -36,6 +36,11 @@ def test_a_denied_permission_points_at_the_microphone_switch():
     assert "Privacy & security > Microphone" in said
     said = sources.mic_unavailable(OSError("EACCES"), "darwin")
     assert "System Settings > Privacy & Security > Microphone" in said
+    # Linux has no per-app prompt: the desktop's switch and the audio server.
+    said = sources.mic_unavailable(OSError("EACCES"), "linux")
+    assert "PipeWire or PulseAudio" in said
+    assert "System Settings" not in said
+    assert "Settings > Privacy & security > Microphone" not in said
 
 
 def test_an_unknown_driver_error_keeps_the_drivers_own_words():

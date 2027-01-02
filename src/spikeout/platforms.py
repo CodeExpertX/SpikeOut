@@ -15,8 +15,18 @@ PLATFORM_NAMES = {"macos": "macOS", "windows": "Windows", "linux": "Linux"}
 
 
 def local_platform() -> str:
-    """The brain's own OS: Windows when it runs there, else macOS."""
-    return "windows" if sys.platform == "win32" else "macos"
+    """The brain's own OS: Windows, Linux or macOS, as it runs there.
+
+    The AppImage and a source install both run this brain on Linux, so read
+    Linux there: the planner then writes ctrl shortcuts and the gate follows
+    the Linux rules instead of a Mac's. A client that names its platform
+    (session.create) still wins.
+    """
+    if sys.platform == "win32":
+        return "windows"
+    if sys.platform.startswith("linux"):
+        return "linux"
+    return "macos"
 
 
 def resolve_platform(platform: str | None) -> str:

@@ -268,9 +268,37 @@ def _perm_checks_macos() -> list[tuple[str, str, str]]:
     return rows
 
 
+def _perm_checks_linux() -> list[tuple[str, str, str]]:
+    """What a Linux run needs, in place of the macOS permission rows.
+
+    Linux asks no per-app permission: the screen comes from mss (an X server),
+    the microphone from the `voice` extra, and the CLI itself never injects
+    input (the AppImage's client does).
+    """
+    from .capture.displays import list_displays
+
+    rows: list[tuple[str, str, str]] = []
+    try:
+        found = list_displays()
+        detail = f"{len(found)} display{'s' if len(found) != 1 else ''} read through mss"
+        rows.append(("Screen capture", "ok", detail))
+    except Exception as exc:
+        rows.append(("Screen capture", f"ERROR {str(exc)[:60]}", "mss needs X11 (or XWayland)"))
+    rows.append(("Input injection", "client only", "the AppImage's client injects input; this CLI is dry-run only"))
+    try:
+        import sounddevice  # noqa: F401  (the `voice` extra)
+    except Exception as exc:
+        rows.append(("Microphone", f"missing ({type(exc).__name__})", 'the "voice" extra is not installed'))
+    else:
+        rows.append(("Microphone", "ok", "--voice"))
+    return rows
+
+
 def _perm_checks() -> list[tuple[str, str, str]]:
     if sys.platform == "win32":
         return _perm_checks_windows()
+    if sys.platform.startswith("linux"):
+        return _perm_checks_linux()
     return _perm_checks_macos()
 
 
@@ -831,8 +859,10 @@ def cmd_doctor(args) -> int:
     brain_up = _port_open("127.0.0.1", 8765)
     if sys.platform == "win32":
         how = "start with spikeout serve"
-    else:
+    elif sys.platform == "darwin":
         how = "SpikeOut.app starts one by itself; by hand: spikeout serve"
+    else:
+        how = "start with spikeout serve (or the AppImage, which starts one by itself)"
     print_report("Brain on 127.0.0.1:8765: " + ("running" if brain_up else f"not running ({how})"), rest="  ")
     failed_pings = []
     if args.ping:
@@ -949,7 +979,12 @@ async def _run_async(args, cfg: Config) -> int:
         tele.close()
         return 2
     killswitch = KillSwitch()
-    exec_backend = make_input_backend(live)
+    try:
+        exec_backend = make_input_backend(live)
+    except Exception as exc:
+        out(f"live input unavailable: {exc}")
+        tele.close()
+        return 2
     executor = Executor(exec_backend, clock, killswitch, live=live)
     call_soon = asyncio.get_running_loop().call_soon_threadsafe
 
@@ -971,7 +1006,7 @@ async def _run_async(args, cfg: Config) -> int:
         gate=ChangeGate(cfg.change_threshold, cfg.heartbeat_s),
         on_capture_lost=capture_lost,
     )
-    unit = "px" if sys.platform == "win32" else "pt"
+    unit = "pt" if sys.platform == "darwin" else "px"
     out(
         f"capture: {backend.name} display {display.display_id} {display.width_pt:.0f}x{display.height_pt:.0f} {unit} "
         f"@{display.scale:g}x, <= {cfg.max_edge} px, {cfg.fps:g} fps max, change-gated"
