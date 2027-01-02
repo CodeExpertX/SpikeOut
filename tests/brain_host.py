@@ -17,6 +17,9 @@ import types
 # What sys.platform says on each OS the brain runs on.
 SYS_PLATFORM = {"macos": "darwin", "windows": "win32", "linux": "linux"}
 
+# What platforms.local_platform says when sys.platform reads that way.
+OWN = {"darwin": "macos", "win32": "windows", "linux": "linux"}
+
 # The host the running test chose with as_brain_host; None: the machine's own.
 HOST: str | None = None
 
@@ -29,7 +32,7 @@ def as_brain_host(monkeypatch, platform: str) -> None:
 
     name = SYS_PLATFORM[platform]
     monkeypatch.setattr(sys.modules[__name__], "HOST", platform)
-    own = "windows" if name == "win32" else "macos"  # as platforms.local_platform decides
+    own = OWN[name]  # as platforms.local_platform decides
     monkeypatch.setattr(keys, "sys", types.SimpleNamespace(platform=name))
     monkeypatch.setattr(platforms, "local_platform", lambda: own)
     monkeypatch.setattr(prompt, "local_platform", lambda: own)  # imported by name there

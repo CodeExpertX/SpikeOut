@@ -119,11 +119,15 @@ def mic_unavailable(exc: BaseException, system: str | None = None) -> str:
     if "unavailable" in text or "busy" in text or "in use" in text:
         return f"the microphone is held by another program ({detail}). Close it and try again."
     if "permission" in text or "access is denied" in text or "eacces" in text:
-        where = (
-            "Settings > Privacy & security > Microphone"
-            if system == "win32"
-            else "System Settings > Privacy & Security > Microphone"
-        )
+        if system == "win32":
+            where = "Settings > Privacy & security > Microphone"
+        elif system.startswith("linux"):
+            # PipeWire and PulseAudio hand the microphone to the logged-in
+            # user; a denial here is the desktop's own screen-share/privacy
+            # switch or a missing audio group, not a macOS-style app prompt.
+            where = "your desktop's privacy settings, and check that your user can reach PipeWire or PulseAudio"
+        else:
+            where = "System Settings > Privacy & Security > Microphone"
         return f"the microphone is not allowed for SpikeOut or this terminal: turn it on in {where}."
     return f"cannot open the microphone: {detail or type(exc).__name__}"
 
